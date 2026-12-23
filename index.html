@@ -3,20 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Camera Test</title>
+  <title>Blink Test</title>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 </head>
 <body style="font-family:Arial;text-align:center">
-  <h3 id="msg">Camera khul raha hai…</h3>
+  <h3 id="msg">Loading…</h3>
   <video id="v" autoplay playsinline muted style="width:90%;max-width:360px;transform:scaleX(-1)"></video>
+  <p id="num"></p>
+  <img id="shot" style="width:200px;transform:scaleX(-1);display:none">
+  <p><button onclick="location.reload()" style="padding:12px 30px">Dobara try</button></p>
   <script>
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
-      .then(function (s) {
-        document.getElementById('v').srcObject = s;
-        document.getElementById('msg').textContent = '✅ Camera chal raha hai';
-      })
-      .catch(function (e) {
-        document.getElementById('msg').textContent = '❌ ' + e.name + ' — ' + e.message;
-      });
+    var URL_M = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
+    var v = document.getElementById('v');
+    function say(t) { document.getElementById('msg').textContent = t; }
+
+    async function look() {
+      var f = await faceapi
+        .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 }))
+        .withFaceLandmarks();
+      if (!f) return null;
+      var p = f.landmarks.positions, b = f.detection.box;
+      function d(i, j) { return Math.hypot(p[i].x - p[j].x, p[i].y - p[j].y); }
+      function eye(a) { return (d(a+1, a+5) + d(a+2, a+4)) / (2 * d(a, a+3)); }
+      return { ear: (eye(36) + eye(42)) / 2, x: b.x + b.width/2, y: b.y + b.height/2, w: b.width };
+    }
+
+    async function run() {
+      await faceapi.nets.tinyFaceDetector.loadFromUri(URL_M);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(URL_M);
+      var s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      v.srcObject = s;
+      await v.play();
+
+      var open = 0, frames = 0, closed = false, prev = null, t0 = Date.now();
+      while (Date.now() - t0 < 20000) {
+        await new Promise(function (r) { setTimeout(r, 30); });
+        var f = await look();
+        var moved = f && prev && Math.hypot(f.x - prev.x, f.y - prev.y) / f.w > 0.12;
+        prev = f;
+        if (!f || moved) { open = 0; frames = 0; closed = false; say('Chehra seedha aur sthir rakhein'); continue; }
+        document.getElementById('num').textContent = 'Eye: ' + f.ear.toFixed(2) + ' / open: ' + open.toFixed(2);
+
+        if (!closed) {
+          if (frames >= 3 && f.ear < open * 0.78) { closed = true; continue; }
+          open = Math.max(open, f.ear); frames++;
+          say(frames >= 3 ? '👁 Ab aankh jhapkayein' : 'Camera me dekhein');
+        } else if (f.ear > open * 0.90) {
+          var c = document.createElement('canvas');
+          c.width = v.videoWidth; c.height = v.videoHeight;
+          c.getContext('2d').drawImage(v, 0, 0);
+          var img = document.getElementById('shot');
+          img.src = c.toDataURL('image/jpeg'); img.style.display = 'inline';
+          say('✅ Blink mila — photo capture ho gayi');
+          break;
+        }
+      }
+      if (document.getElementById('shot').style.display === 'none') say('❌ Blink nahi mila');
+      s.getTracks().forEach(function (t) { t.stop(); });
+    }
+    run().catch(function (e) { say('❌ ' + e.name + ' — ' + e.message); });
   </script>
 </body>
 </html>
