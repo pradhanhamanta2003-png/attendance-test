@@ -14,6 +14,7 @@
   <p><button onclick="location.reload()" style="padding:12px 30px">Dobara try</button></p>
   <script>
     var URL_M = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
+    var low = 1, count = 0;
     var v = document.getElementById('v');
     function say(t) { document.getElementById('msg').textContent = t; }
 
@@ -45,12 +46,14 @@
         var moved = f && prev && Math.hypot(f.x - prev.x, f.y - prev.y) / f.w > 0.12;
         prev = f;
         if (!f || moved) { open = 0; frames = 0; closed = false; say('Chehra seedha aur sthir rakhein'); continue; }
-        document.getElementById('num').textContent = 'Eye: ' + f.ear.toFixed(2) + ' / open: ' + open.toFixed(2);
+        low = Math.min(low, f.ear); count++;
+document.getElementById('num').textContent = 'Eye: ' + f.ear.toFixed(2) + ' / open: ' + open.toFixed(2) +
+  ' / lowest: ' + low.toFixed(2) + ' / speed: ' + (count * 1000 / (Date.now() - t0)).toFixed(1) + ' fps';
 
         if (!closed) {
-          if (frames >= 3 && f.ear < open * 0.78) { closed = true; continue; }
+          if (frames >= 3 && f.ear < open * 0.82) { closed = true; say('✓ Ab aankh kholein'); continue; }
           open = Math.max(open, f.ear); frames++;
-          say(frames >= 3 ? '👁 Ab aankh jhapkayein' : 'Camera me dekhein');
+          say(frames >= 3 ? '👁 Aankh 1 second BAND karein' : 'Camera me dekhein');
         } else if (f.ear > open * 0.90) {
           var c = document.createElement('canvas');
           c.width = v.videoWidth; c.height = v.videoHeight;
