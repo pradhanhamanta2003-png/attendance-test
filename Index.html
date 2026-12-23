@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camera Test</title>
+</head>
+<body style="font-family:Arial;text-align:center">
+  <h3 id="msg">Camera khul raha hai…</h3>
+  <video id="v" autoplay playsinline muted style="width:90%;max-width:360px;transform:scaleX(-1)"></video>
+  <script>
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+      .then(function (s) {
+        document.getElementById('v').srcObject = s;
+        document.getElementById('msg').textContent = '✅ Camera chal raha hai';
+      })
+      .catch(function (e) {
+        document.getElementById('msg').textContent = '❌ ' + e.name + ' — ' + e.message;
+      });
+  </script>
+</body>
+</html>
