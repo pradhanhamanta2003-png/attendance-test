@@ -1,0 +1,8 @@
+<meta charset="utf-8">
+<h3 id="m">Check ho raha hai…</h3>
+<script>
+fetch('https://script.google.com/macros/s/AKfycbwjp5VjkdZtz8nHqAlB59LUetW8QHYoUseZu5Bjbvhs5Zmoe1hmo69bSM9S5Eiw9agxPA/exec', { method: 'POST', body: JSON.stringify({ fn: 'bootData' }) })
+  .then(function (r) { return r.json(); })
+  .then(function (d) { document.getElementById('m').textContent = JSON.stringify(d); })
+  .catch(function (e) { document.getElementById('m').textContent = 'ERROR: ' + e.message; });
+</script>
