@@ -3,71 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blink Test</title>
-  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+  <title>Blink Test 2</title>
 </head>
 <body style="font-family:Arial;text-align:center">
-  <h3 id="msg">Loading…</h3>
+  <h3 id="msg">Loading… (pehli baar thoda time lagega)</h3>
   <video id="v" autoplay playsinline muted style="width:90%;max-width:360px;transform:scaleX(-1)"></video>
   <p id="num"></p>
   <img id="shot" style="width:200px;transform:scaleX(-1);display:none">
   <p><button onclick="location.reload()" style="padding:12px 30px">Dobara try</button></p>
-  <script>
-    var URL_M = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
-    var low = 1, count = 0;
-    var v = document.getElementById('v');
-    function say(t) { document.getElementById('msg').textContent = t; }
 
-    async function look() {
-      var f = await faceapi
-        .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 }))
-        .withFaceLandmarks();
-      if (!f) return null;
-      var p = f.landmarks.positions, b = f.detection.box;
-      function d(i, j) { return Math.hypot(p[i].x - p[j].x, p[i].y - p[j].y); }
-      function eye(a) { return (d(a+1, a+5) + d(a+2, a+4)) / (2 * d(a, a+3)); }
-      return { ear: (eye(36) + eye(42)) / 2, x: b.x + b.width/2, y: b.y + b.height/2, w: b.width };
-    }
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+    const v = document.getElementById('v');
+    const say = t => document.getElementById('msg').textContent = t;
 
     async function run() {
-      await faceapi.nets.tinyFaceDetector.loadFromUri(URL_M);
-      await faceapi.nets.faceLandmark68Net.loadFromUri(URL_M);
-      var s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-      v.srcObject = s;
-      await v.play();
+      const files = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      const model = await FaceLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
+        runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true
+      });
 
-            say('Engine taiyar ho raha hai… thoda rukein');
-      await look();
-      say('Camera me dekhein');
-      var open = 0, frames = 0, closed = false, prev = null, t0 = Date.now();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 } } });
+      v.srcObject = stream;
+      await v.play();
+      model.detectForVideo(v, performance.now());
+
+      let openSeen = 0, closed = false, prev = null, max = 0, ok = false;
+      const t0 = Date.now();
+
       while (Date.now() - t0 < 20000) {
-        await new Promise(function (r) { setTimeout(r, 30); });
-        var f = await look();
-        var moved = f && prev && Math.hypot(f.x - prev.x, f.y - prev.y) / f.w > 0.12;
-        prev = f;
-        if (!f || moved) { open = 0; frames = 0; closed = false; say('Chehra seedha aur sthir rakhein'); continue; }
-        low = Math.min(low, f.ear); count++;
-document.getElementById('num').textContent = 'Eye: ' + f.ear.toFixed(2) + ' / open: ' + open.toFixed(2) +
-  ' / lowest: ' + low.toFixed(2) + ' / speed: ' + (count * 1000 / (Date.now() - t0)).toFixed(1) + ' fps';
+        await new Promise(r => setTimeout(r, 30));
+        const res = model.detectForVideo(v, performance.now());
+
+        if (!res.faceLandmarks.length) { openSeen = 0; closed = false; prev = null; say('Chehra camera ke saamne rakhein'); continue; }
+
+        const p = res.faceLandmarks[0], nose = p[1];
+        const width = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y);
+        const moved = prev && Math.hypot(nose.x - prev.x, nose.y - prev.y) / width > 0.12;
+        prev = nose;
+        if (moved) { openSeen = 0; closed = false; say('Chehra sthir rakhein'); continue; }
+
+        const get = n => res.faceBlendshapes[0].categories.find(c => c.categoryName === n).score;
+        const blink = Math.min(get('eyeBlinkLeft'), get('eyeBlinkRight'));   // dono aankh
+        max = Math.max(max, blink);
+        document.getElementById('num').textContent = 'Blink: ' + blink.toFixed(2) + ' / highest: ' + max.toFixed(2);
 
         if (!closed) {
-          if (frames >= 3 && f.ear < open * 0.82) { closed = true; say('✓ Ab aankh kholein'); continue; }
-          open = Math.max(open, f.ear); frames++;
-          say(frames >= 3 ? '👁 Aankh 1 second BAND karein' : 'Camera me dekhein');
-        } else if (f.ear > open * 0.90) {
-          var c = document.createElement('canvas');
+          if (blink < 0.30) openSeen++;
+          if (openSeen >= 3 && blink > 0.50) { closed = true; say('✓ Ab aankh kholein'); continue; }
+          say(openSeen >= 3 ? '👁 Ab aankh jhapkayein' : 'Camera me dekhein');
+        } else if (blink < 0.30) {
+          const c = document.createElement('canvas');
           c.width = v.videoWidth; c.height = v.videoHeight;
           c.getContext('2d').drawImage(v, 0, 0);
-          var img = document.getElementById('shot');
+          const img = document.getElementById('shot');
           img.src = c.toDataURL('image/jpeg'); img.style.display = 'inline';
           say('✅ Blink mila — photo capture ho gayi');
+          ok = true;
           break;
         }
       }
-      if (document.getElementById('shot').style.display === 'none') say('❌ Blink nahi mila');
-      s.getTracks().forEach(function (t) { t.stop(); });
+      if (!ok) say('❌ Blink nahi mila');
+      stream.getTracks().forEach(t => t.stop());
     }
-    run().catch(function (e) { say('❌ ' + e.name + ' — ' + e.message); });
+    run().catch(e => say('❌ ' + e.name + ' — ' + e.message));
   </script>
 </body>
 </html>
