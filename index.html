@@ -35,6 +35,9 @@
       v.srcObject = s;
       await v.play();
 
+            say('Engine taiyar ho raha hai… thoda rukein');
+      await look();
+      say('Camera me dekhein');
       var open = 0, frames = 0, closed = false, prev = null, t0 = Date.now();
       while (Date.now() - t0 < 20000) {
         await new Promise(function (r) { setTimeout(r, 30); });
